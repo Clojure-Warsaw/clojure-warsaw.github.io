@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Create thumbnail*.jpg (max height4200px) from every photo*.jpg in a directory.
+# Create thumbnail*.jpg (max height 400px) from every photo*.jpg in a directory.
 # Usage: thumbnails.sh [directory]    (default: current directory)
 # Existing thumbnails with the same name are overwritten.
+# Also strips GPS and other metadata from the photos, IN PLACE.
 
 set -euo pipefail
 
@@ -28,8 +29,14 @@ fi
 for photo in "${photos[@]}"; do
     name=${photo##*/}
     thumb=$dir/thumbnail${name#photo}
+    # Strip EXIF and XMP (where GPS data lives), keeping the colour profile.
+    # Photos without them are left alone, so reruns don't recompress.
+    profiles=$(magick identify -format '%[profiles]' "${photo}[0]")
+    if [[ $profiles == *exif* || $profiles == *xmp* ]]; then
+        # Orient first: stripping removes the camera's rotation tag.
+        magick mogrify -auto-orient +profile '!icc,*' "$photo"
+    fi
     # 'x400>' limits height to 400px, keeps aspect ratio, never enlarges.
-    # -auto-orient applies the camera's EXIF rotation before resizing.
-    magick "$photo" -auto-orient -resize 'x400>' "$thumb"
+    magick "$photo" -resize 'x400>' "$thumb"
     echo "$photo -> $thumb"
 done
